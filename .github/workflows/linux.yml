@@ -138,6 +138,19 @@ jobs:
             echo "ADS_SERVER_URL is empty, own ads stay off."
           fi
 
+      # The build image's python3.12 cannot load pyexpat (undefined symbol
+      # XML_SetBillionLaughsAttackProtectionMaximumAmplification), so
+      # changelog2appstream.py crashes and fails the whole build after the
+      # code has compiled. The script only rewrites the AppStream <releases>
+      # block, which this tarball does not use. Replace it with a no-op in
+      # this CI checkout only; the source repository is not touched.
+      - name: Skip the AppStream changelog script.
+        if: env.ONLY_CACHE == 'false'
+        working-directory: src
+        run: |
+          printf '#!/usr/bin/env python3\nimport sys\nsys.exit(0)\n' > Telegram/build/changelog2appstream.py
+          cat Telegram/build/changelog2appstream.py
+
       # KEEP_GOING=1 makes ninja report every failing file in one run, which
       # matters for a first Linux build of code written for Windows.
       - name: ParadoksGram build.
