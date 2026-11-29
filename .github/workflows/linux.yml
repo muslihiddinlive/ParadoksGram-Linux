@@ -120,7 +120,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.OS }}-paradok-ccache-${{ github.run_id }}
+          key: ${{ runner.OS }}-paradoks-ccache-${{ github.run_id }}
           restore-keys: ${{ runner.OS }}-paradoks-ccache-
 
       - name: Ads server address.
