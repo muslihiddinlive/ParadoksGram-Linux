@@ -123,6 +123,19 @@ jobs:
           key: ${{ runner.OS }}-paradoks-ccache-${{ github.run_id }}
           restore-keys: ${{ runner.OS }}-paradoks-ccache-
 
+      # python3.12 in the Rocky 8 image cannot import pyexpat (libexpat symbol mismatch), so the
+      # AppStream changelog generator crashes. It only fills distro package metadata, which the
+      # tar.xz does not use, so the call is dropped from the checked out sources.
+      - name: Skip the AppStream changelog step.
+        if: env.ONLY_CACHE == 'false'
+        working-directory: src
+        run: |
+          sed -i '/^[[:space:]]*generate_appstream_changelog(Telegram /d' Telegram/CMakeLists.txt
+          if grep -n 'generate_appstream_changelog(Telegram ' Telegram/CMakeLists.txt; then
+            echo "::error::The AppStream changelog call is still there"
+            exit 1
+          fi
+
       - name: Ads server address.
         if: env.ONLY_CACHE == 'false'
         working-directory: src
