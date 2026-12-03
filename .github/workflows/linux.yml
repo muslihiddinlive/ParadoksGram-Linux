@@ -46,12 +46,12 @@ jobs:
 
     steps:
       - name: Clone this repository.
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: self
 
       - name: Clone the sources.
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ env.SOURCE_REPO }}
           ref: ${{ github.event.inputs.ref || 'dev' }}
@@ -62,9 +62,14 @@ jobs:
         working-directory: src
         run: |
           sudo apt update
-          curl -sSL https://install.python-poetry.org | python3 -
-          curl -sSL https://github.com/ccache/ccache/releases/download/v4.13.6/ccache-4.13.6-linux-x86_64-glibc.tar.xz \
-          | sudo tar xJ -C /usr/local/bin --strip-components=1 ccache-4.13.6-linux-x86_64-glibc/ccache
+          # Pinned and verified: no "curl | python" and no unchecked binary download.
+          pipx install poetry==2.5.1
+          CCACHE_TAR=ccache-4.13.6-linux-x86_64-glibc.tar.xz
+          CCACHE_SHA256=508b2a1217dc6e04a23e967c7b95a0fb45d8a7e16fde9e180919698f2e2be060
+          curl -fsSL -o "$RUNNER_TEMP/$CCACHE_TAR" \
+            "https://github.com/ccache/ccache/releases/download/v4.13.6/$CCACHE_TAR"
+          echo "$CCACHE_SHA256  $RUNNER_TEMP/$CCACHE_TAR" | sha256sum -c -
+          sudo tar xJf "$RUNNER_TEMP/$CCACHE_TAR" -C /usr/local/bin --strip-components=1 ccache-4.13.6-linux-x86_64-glibc/ccache
           mkdir -p "$RUNNER_TEMP/.tdesktop-cache"
           echo "CCACHE_DIR=$RUNNER_TEMP/.tdesktop-cache" >> $GITHUB_ENV
           cd Telegram/build/docker/centos_env
@@ -80,11 +85,11 @@ jobs:
 
       - name: Set up Docker Buildx.
         id: setup-buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Libraries cache.
         id: cache-libs
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ${{ runner.temp }}/.buildx-cache
@@ -101,7 +106,7 @@ jobs:
           skip-extraction: ${{ steps.cache-libs.outputs.cache-hit }}
 
       - name: Libraries.
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: src/Telegram/build/docker/centos_env
           load: ${{ env.ONLY_CACHE == 'false' }}
@@ -117,7 +122,7 @@ jobs:
       - name: Restore the compiler cache.
         id: cache-ccache
         if: env.ONLY_CACHE == 'false' && github.event.inputs.clean_build != 'true'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ runner.OS }}-paradoks-ccache-${{ github.run_id }}
@@ -204,7 +209,7 @@ jobs:
       - name: Save the compiler cache.
         if: always() && env.ONLY_CACHE == 'false' && steps.build.outcome != 'skipped'
         continue-on-error: true
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ runner.OS }}-paradoks-ccache-${{ github.run_id }}
@@ -222,7 +227,7 @@ jobs:
       - name: Upload the build log.
         if: failure() && env.ONLY_CACHE == 'false'
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: build-log-${{ github.run_number }}
           path: ${{ runner.temp }}/build.log
@@ -246,6 +251,7 @@ jobs:
           icon=src/Telegram/Resources/art/icon256.png
           if [ -f "$icon" ]; then cp "$icon" pkg/ParadoksGram/paradoksgram.png; else echo "No icon found"; fi
           XZ_OPT='-9e -T0' tar -cJf ParadoksGram-Linux-x64.tar.xz -C pkg ParadoksGram
+          sha256sum ParadoksGram-Linux-x64.tar.xz | tee ParadoksGram-Linux-x64.tar.xz.sha256
           ls -l ParadoksGram-Linux-x64.tar.xz
 
       - name: Publish the release.
@@ -256,7 +262,9 @@ jobs:
         run: |
           ver=$(awk '/^AppVersionStr /{print $2}' src/Telegram/build/version)
           commit=$(git -C src rev-parse --short HEAD)
-          gh release create "build-${{ github.run_number }}" ParadoksGram-Linux-x64.tar.xz \
+          sum=$(cut -d' ' -f1 ParadoksGram-Linux-x64.tar.xz.sha256)
+          gh release create "build-${{ github.run_number }}" \
+            ParadoksGram-Linux-x64.tar.xz ParadoksGram-Linux-x64.tar.xz.sha256 \
             --title "ParadoksGram Linux (build ${{ github.run_number }})" \
-            --notes "Linux x64. Telegram Desktop $ver asosida, manba: ParadoksGram-Windows@$commit. Arxivni oching va ./install.sh ni ishga tushiring." \
+            --notes "Linux x64. Telegram Desktop $ver asosida, manba: ParadoksGram-Windows@$commit. SHA-256: $sum. Yuklagach tekshiring: sha256sum -c ParadoksGram-Linux-x64.tar.xz.sha256. Keyin arxivni oching va ./install.sh ni ishga tushiring." \
             --prerelease

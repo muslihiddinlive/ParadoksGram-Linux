@@ -5,8 +5,12 @@ Kod [ParadoksGram-Windows](https://github.com/muslihiddinlive/ParadoksGram-Windo
 
 ## O'rnatish
 
-1. [Releases](../../releases) dan `ParadoksGram-Linux-x64.tar.xz` ni yuklab oling.
-2. Oching va o'rnating:
+1. [Releases](../../releases) dan `ParadoksGram-Linux-x64.tar.xz` va `ParadoksGram-Linux-x64.tar.xz.sha256` ni yuklab oling.
+2. Yaxlitligini tekshiring (`OK` chiqishi kerak):
+   ```
+   sha256sum -c ParadoksGram-Linux-x64.tar.xz.sha256
+   ```
+3. Oching va o'rnating:
    ```
    tar -xf ParadoksGram-Linux-x64.tar.xz
    cd ParadoksGram
