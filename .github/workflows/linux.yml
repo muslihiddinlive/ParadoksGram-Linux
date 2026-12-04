@@ -1,6 +1,9 @@
 name: ParadoksGram Linux
 
 on:
+  # Every 3 hours: build only if ParadoksGram-Windows dev has a commit that was not built yet.
+  schedule:
+    - cron: '41 */3 * * *'
   workflow_dispatch:
     inputs:
       ref:
@@ -24,9 +27,75 @@ defaults:
 
 env:
   SOURCE_REPO: muslihiddinlive/ParadoksGram-Windows
+  SOURCE_REPO_NAME: ParadoksGram-Windows
+
+# Never two builds at once; a running one is not cancelled.
+concurrency:
+  group: paradoks-linux
+  cancel-in-progress: false
 
 jobs:
+  check:
+    name: Is there anything new?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      sha: ${{ steps.decide.outputs.sha }}
+    steps:
+      - name: Find the commit to build.
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WANTED: ${{ github.event.inputs.ref || 'dev' }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
+            echo "sha=$WANTED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          sha=$(git ls-remote "https://github.com/$SOURCE_REPO" refs/heads/dev | cut -f1)
+          [ -n "$sha" ] || { echo "::error::Cannot read the dev branch"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          notes=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '.[].body')
+          if grep -qF "$SOURCE_REPO_NAME@${sha:0:7}" <<< "$notes"; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # A commit that failed to build is not retried every 3 hours (run it by hand instead).
+      - name: Was this commit tried already?
+        id: tried
+        if: github.event_name == 'schedule' && steps.find.outputs.released != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: attempt.txt
+          key: auto-attempt-${{ steps.find.outputs.sha }}
+          lookup-only: true
+
+      - name: Decide.
+        id: decide
+        env:
+          SHA: ${{ steps.find.outputs.sha }}
+          RELEASED: ${{ steps.find.outputs.released }}
+          TRIED: ${{ steps.tried.outputs.cache-hit }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            if [ "$RELEASED" = "true" ] || [ "$TRIED" = "true" ]; then build=false; fi
+            echo "$SHA" > attempt.txt
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Remember the attempt.
+        if: github.event_name == 'schedule' && steps.decide.outputs.build == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: attempt.txt
+          key: auto-attempt-${{ steps.find.outputs.sha }}
+
   linux:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     name: ${{ matrix.stage == 'libs' && 'Libraries (Docker image cache)' || 'ParadoksGram build' }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -54,7 +123,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: ${{ env.SOURCE_REPO }}
-          ref: ${{ github.event.inputs.ref || 'dev' }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: recursive
           path: src
 
