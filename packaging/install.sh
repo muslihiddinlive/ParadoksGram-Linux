@@ -35,7 +35,7 @@ EXEC_PATH="$DEST/Telegram" awk '
 chmod 644 "$APPS/paradoksgram.desktop"
 
 update-desktop-database "$APPS" >/dev/null 2>&1 || true
-gtk-update-icon-cache -q "$HOME/.local/share/icons/hicolor" >/dev/null 2>&1 || true
+touch "$HOME/.local/share/icons/hicolor"
 
 echo "ParadoksGram o'rnatildi: $DEST"
 echo "Ilovalar menyusidan ochishingiz mumkin."
