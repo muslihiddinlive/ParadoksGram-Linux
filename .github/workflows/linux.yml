@@ -56,7 +56,8 @@ jobs:
           sha=$(git ls-remote "https://github.com/$SOURCE_REPO" refs/heads/dev | cut -f1)
           [ -n "$sha" ] || { echo "::error::Cannot read the dev branch"; exit 1; }
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-          notes=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" --jq '.[].body')
+          # Only stable releases count: a commit released as a beta still needs its build.
+          notes=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=40" --jq '.[] | select(.tag_name | startswith("build-")) | .body')
           if grep -qF "$SOURCE_REPO_NAME@${sha:0:7}" <<< "$notes"; then
             echo "released=true" >> "$GITHUB_OUTPUT"
           fi
@@ -328,12 +329,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          WANTED: ${{ github.event.inputs.ref || 'dev' }}
         run: |
+          # The diagnostics branch is a beta, as on Windows: only apps with the beta channel
+          # turned on look at "beta-N". Everything else is released as "build-N".
+          prefix=build
+          label=""
+          case "$WANTED" in
+            diagnostics|refs/heads/diagnostics) prefix=beta; label=" beta" ;;
+          esac
           ver=$(awk '/^AppVersionStr /{print $2}' src/Telegram/build/version)
           commit=$(git -C src rev-parse --short HEAD)
           sum=$(cut -d' ' -f1 ParadoksGram-Linux-x64.tar.xz.sha256)
-          gh release create "build-${{ github.run_number }}" \
+          gh release create "$prefix-${{ github.run_number }}" \
             ParadoksGram-Linux-x64.tar.xz ParadoksGram-Linux-x64.tar.xz.sha256 \
-            --title "ParadoksGram Linux (build ${{ github.run_number }})" \
+            --title "ParadoksGram Linux$label (build ${{ github.run_number }})" \
             --notes "Linux x64. Telegram Desktop $ver asosida, manba: ParadoksGram-Windows@$commit. SHA-256: $sum. Yuklagach tekshiring: sha256sum -c ParadoksGram-Linux-x64.tar.xz.sha256. Keyin arxivni oching va ./install.sh ni ishga tushiring." \
             --prerelease
