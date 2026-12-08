@@ -211,21 +211,6 @@ jobs:
             exit 1
           fi
 
-      - name: Ads server address.
-        if: env.ONLY_CACHE == 'false'
-        working-directory: src
-        env:
-          ADS_SERVER_URL: ${{ vars.ADS_SERVER_URL || secrets.ADS_SERVER_URL }}
-        run: |
-          FILE="Telegram/SourceFiles/paradoks/paradoks_ads_server.h"
-          URL="$(printf '%s' "$ADS_SERVER_URL" | tr -d '\r\n"\\ ')"
-          if [ -n "$URL" ]; then
-            printf '#pragma once\n#define PARADOKS_AD_SERVER "%s"\n' "$URL" > "$FILE"
-            echo "Own ads server address is set."
-          else
-            echo "ADS_SERVER_URL is empty, own ads stay off."
-          fi
-
       # The build image's python3.12 cannot load pyexpat (undefined symbol
       # XML_SetBillionLaughsAttackProtectionMaximumAmplification), so
       # changelog2appstream.py crashes and fails the whole build after the
